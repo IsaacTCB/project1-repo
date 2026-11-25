@@ -66,7 +66,7 @@ public:
     [[nodiscard]] std::span<const GlyphQuad> to_span(GlyphSpan glyphs) const {
         return std::span{
             m_glyphs.data() + glyphs.offset,
-            m_glyphs.size(),
+            glyphs.size,
         };
     }
 
