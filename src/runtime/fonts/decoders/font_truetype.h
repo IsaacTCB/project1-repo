@@ -7,7 +7,7 @@
 #include "runtime/renderer/render_handles.h"
 
 struct FontLoadDesc {
-    float pixel_height = 16.0f;
+    uint32_t pixel_height = 16;
     uint8_t oversampling = 2;
     int atlas_width = 512;
     int atlas_height = 512;

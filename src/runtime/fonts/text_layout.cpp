@@ -1,4 +1,5 @@
 #include "text_layout.h"
+#include <cmath>
 
 void TextLayout::extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align) {
     m_lines.clear();
@@ -21,7 +22,7 @@ void TextLayout::extract_glyphs_from_string(const FontResource &font, std::strin
     float line_width = 0;
     for (size_t i = 0; i <= string.size(); ++i) {
         if (i == string.size() || string[i] == '\n') {
-            const float baseline_y = ascent + (static_cast<float>(m_lines.size()) * line_height);
+            const float baseline_y = std::floor(ascent + (static_cast<float>(m_lines.size()) * line_height));
             m_lines.push_back(Line{
                 .begin = line_begin,
                 .end = m_glyphs.size(),

@@ -75,12 +75,12 @@ public:
     TextureRef get_texture(std::string_view path);
     TextureRef create_texture(ImageData &image);
 
-    FontRef get_font(std::string_view path, float pixel_height);
+    FontRef get_font(std::string_view path, uint32_t pixel_height);
 
 private:
     [[nodiscard]] TextureAsset load_texture(std::string_view path) const;
     void unload_texture(const TextureAsset &texture) const;
-    FontResource load_font(std::string_view path, float pixel_height);
+    FontResource load_font(std::string_view path, uint32_t pixel_height);
 
 private:
     struct Impl;

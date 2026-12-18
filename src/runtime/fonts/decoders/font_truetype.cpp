@@ -5,6 +5,7 @@
 #include "runtime/fonts/font_resource.h"
 
 #include <array>
+#include <climits>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -13,6 +14,13 @@
 
 std::optional<FontResource> FontLoader::load_truetype(std::vector<uint8_t> file_data, const FontLoadDesc &opts) {
     ASSERT(m_texture.callback, "FontLoader callbacks was not setup");
+
+    if (opts.pixel_height >= INT_MAX) {
+        /* font size is bigger than the signed int max
+         * (which stb_truetype uses internally) */
+        ASSERT(false, "font size is bigger than the signed int max value");
+        return {};
+    }
 
     constexpr auto FIRST_CHAR = FontResource::FIRST_CHAR;
     constexpr auto CHAR_COUNT = FontResource::CHAR_COUNT;
@@ -33,12 +41,13 @@ std::optional<FontResource> FontLoader::load_truetype(std::vector<uint8_t> file_
             0, 2, nullptr)) {
         return std::nullopt;
     }
+
     stbtt_PackSetOversampling(&pack, opts.oversampling, opts.oversampling);
 
     std::array<stbtt_packedchar, FontResource::CHAR_COUNT> packed{};
     if (!stbtt_PackFontRange(
             &pack, file_data.data(),
-            0, opts.pixel_height,
+            0, static_cast<float>(opts.pixel_height),
             FontResource::FIRST_CHAR, FontResource::CHAR_COUNT,
             packed.data())) {
         stbtt_PackEnd(&pack);
@@ -51,7 +60,7 @@ std::optional<FontResource> FontLoader::load_truetype(std::vector<uint8_t> file_
     /* 2. calculate metrics from text info */
     int ascent, descent, line_gap;
     stbtt_GetFontVMetrics(&info, &ascent, &descent, &line_gap);
-    const float scale = stbtt_ScaleForPixelHeight(&info, opts.pixel_height);
+    const float scale = stbtt_ScaleForPixelHeight(&info, static_cast<float>(opts.pixel_height));
     result.metrics = {
         .ascent = static_cast<float>(ascent) * scale,
         .descent = static_cast<float>(descent) * scale,

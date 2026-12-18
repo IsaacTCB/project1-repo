@@ -1,5 +1,6 @@
 #include "asset_service.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string_view>
@@ -25,7 +26,7 @@ void hash_combine(std::size_t &seed, const T &value) {
 
 struct FontCacheKey {
     std::string path;
-    float pixel_height; /* <--- dunno if it's a good idea to store floats as key but oh well */
+    uint32_t pixel_height;
 
     bool operator==(const FontCacheKey &other) const {
         return path == other.path &&
@@ -234,14 +235,14 @@ std::optional<std::vector<uint8_t>> load_file(const std::filesystem::path &path)
 
 }; // namespace
 
-FontRef AssetService::get_font(std::string_view path, float pixel_height) {
+FontRef AssetService::get_font(std::string_view path, uint32_t pixel_height) {
     return m_impl->fonts.get(FontCacheKey{
         .path = std::string{path},
         .pixel_height = pixel_height,
     });
 }
 
-FontResource AssetService::load_font(std::string_view path, float pixel_height) {
+FontResource AssetService::load_font(std::string_view path, uint32_t pixel_height) {
     auto file = load_file(path);
     if (!file) {
         return {};
