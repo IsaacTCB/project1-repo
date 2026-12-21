@@ -11,7 +11,9 @@
 
 #include "runtime/asset_cache.h"
 #include "runtime/asset_ref.h"
+#include "runtime/fonts/decoders/font_bmfont.h"
 #include "runtime/fonts/decoders/font_truetype.h"
+#include "runtime/fonts/font_resource.h"
 #include "runtime/image/decoder.h"
 #include "runtime/renderer/render_handles.h"
 
@@ -48,7 +50,12 @@ struct FontCacheKeyHash {
 struct AssetService::Impl {
     AssetCache<TextureAsset> textures;
     AssetCache<FontResource, FontCacheKey, FontCacheKeyHash, std::equal_to<>> fonts;
+
+    /* TODO: two different objects for loading fonts?
+     * you can tell bmfont integration was rushed. We
+     * need to refactor this ASAP. */
     FontLoader font_loader;
+    Bmf_FontLoader bmfont_loader;
 };
 
 AssetService::AssetService() = default;
@@ -82,6 +89,14 @@ AssetService::AssetService(const Provider &provider)
                 .format = PixelFormat::RGBA8,
                 .pixels = std::move(converted),
             };
+            return asset->m_provider.renderer.load_texture(image, asset->m_provider.renderer.userdata)
+                .handle;
+        },
+        .userdata = this,
+    });
+    m_impl->bmfont_loader.set_callbacks({
+        .callback = [](ImageData &image, void *userdata) {
+            auto *asset = static_cast<AssetService *>(userdata);
             return asset->m_provider.renderer.load_texture(image, asset->m_provider.renderer.userdata)
                 .handle;
         },
@@ -236,6 +251,16 @@ std::optional<std::vector<uint8_t>> load_file(const std::filesystem::path &path)
 }; // namespace
 
 FontRef AssetService::get_font(std::string_view path, uint32_t pixel_height) {
+    /* FIXME: bmfonts ignores pixel height completely, but the font cache key
+     * does not reflect that. Right now, loading a bmfont with different pixel
+     * heights creates 2 different font resources, despite them being exactly
+     * the same.
+     *
+     * A better solution is to lookup a manifest file for normalized names,
+     * stuff like "arial_md" or "arial_xl". That way, the manifest defines
+     * what font face to use and its font size. This would need a complete
+     * revamp of asset service, though.
+     */
     return m_impl->fonts.get(FontCacheKey{
         .path = std::string{path},
         .pixel_height = pixel_height,
@@ -247,11 +272,30 @@ FontResource AssetService::load_font(std::string_view path, uint32_t pixel_heigh
     if (!file) {
         return {};
     }
-    const auto font = m_impl->font_loader.load_truetype(std::move(*file),
-        {
-            .pixel_height = pixel_height,
-            .oversampling = 2,
-        });
+
+    std::optional<FontResource> font = std::nullopt;
+
+    /* HACK: detecting font type just from its extension is
+     * not an optimal solution. I personally don't like it. But
+     * raylib does it like this so it's prob fine... right? */
+    const auto ext = std::filesystem::path{path}
+                         .extension()
+                         .generic_string();
+    if (ext == ".fnt" || ext == ".txt") {
+        /* for bmfonts, pixel height is ignored */
+        font = m_impl->bmfont_loader.load(
+            path,
+            std::span{
+                file->data(),
+                file->data() + file->size(),
+            });
+    } else {
+        font = m_impl->font_loader.load_truetype(std::move(*file),
+            {
+                .pixel_height = pixel_height,
+                .oversampling = 2,
+            });
+    }
 
     if (!font) {
         return {};

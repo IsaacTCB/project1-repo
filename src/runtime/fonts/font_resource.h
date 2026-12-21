@@ -75,6 +75,7 @@ public:
 
 private:
     friend struct FontLoader;
+    friend struct Bmf_FontLoader;
     std::unordered_map<Codepoint, Glyph> m_glyphs;
     std::unordered_map<uint64_t, float> m_kerning;
 
