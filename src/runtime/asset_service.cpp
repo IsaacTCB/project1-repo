@@ -11,8 +11,8 @@
 
 #include "runtime/asset_cache.h"
 #include "runtime/asset_ref.h"
-#include "runtime/fonts/decoders/font_bmfont.h"
-#include "runtime/fonts/decoders/font_truetype.h"
+#include "runtime/fonts/font_loader.h"
+#include "runtime/fonts/font_loader_callbacks.h"
 #include "runtime/fonts/font_resource.h"
 #include "runtime/image/decoder.h"
 #include "runtime/renderer/render_handles.h"
@@ -50,12 +50,7 @@ struct FontCacheKeyHash {
 struct AssetService::Impl {
     AssetCache<TextureAsset> textures;
     AssetCache<FontResource, FontCacheKey, FontCacheKeyHash, std::equal_to<>> fonts;
-
-    /* TODO: two different objects for loading fonts?
-     * you can tell bmfont integration was rushed. We
-     * need to refactor this ASAP. */
-    FontLoader font_loader;
-    Bmf_FontLoader bmfont_loader;
+    FontLoader::TextureUploadCallback font_atlas_uploader;
 };
 
 AssetService::AssetService() = default;
@@ -64,44 +59,14 @@ AssetService::AssetService(const Provider &provider)
     : m_provider{provider} {
     m_impl = std::make_unique<Impl>();
 
-    /* setup font loader */
-    m_impl->font_loader.set_callbacks({
-        .callback = [](std::vector<uint8_t> bitmap, int width, int height, void *userdata) {
-            auto *asset = static_cast<AssetService *>(userdata);
-
-            /* HACK: renderer does not support grayscale images (yet!), so
-             * convert 1 channel grayscale image into 4 channel rgba */
-            std::vector<uint8_t> converted;
-            converted.resize(width * height * 4);
-            for (int y = 0; y < height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    const uint8_t coverage = bitmap[x + (y * width)];
-
-                    uint8_t *dst = &converted[(x + (y * width)) * 4];
-                    dst[2] = dst[1] = dst[0] = 0xFF;
-                    dst[3] = coverage;
-                }
-            }
-
-            ImageData image{
-                .width = static_cast<size_t>(width),
-                .height = static_cast<size_t>(height),
-                .format = PixelFormat::RGBA8,
-                .pixels = std::move(converted),
-            };
-            return asset->m_provider.renderer.load_texture(image, asset->m_provider.renderer.userdata)
-                .handle;
-        },
-        .userdata = this,
-    });
-    m_impl->bmfont_loader.set_callbacks({
+    m_impl->font_atlas_uploader = {
         .callback = [](ImageData &image, void *userdata) {
             auto *asset = static_cast<AssetService *>(userdata);
             return asset->m_provider.renderer.load_texture(image, asset->m_provider.renderer.userdata)
                 .handle;
         },
         .userdata = this,
-    });
+    };
 
     /* config texture callbacks */
     auto texture_load_fn = [this](const std::string &path) {
@@ -273,30 +238,12 @@ FontResource AssetService::load_font(std::string_view path, uint32_t pixel_heigh
         return {};
     }
 
-    std::optional<FontResource> font = std::nullopt;
-
-    /* HACK: detecting font type just from its extension is
-     * not an optimal solution. I personally don't like it. But
-     * raylib does it like this so it's prob fine... right? */
-    const auto ext = std::filesystem::path{path}
-                         .extension()
-                         .generic_string();
-    if (ext == ".fnt" || ext == ".txt") {
-        /* for bmfonts, pixel height is ignored */
-        font = m_impl->bmfont_loader.load(
-            path,
-            std::span{
-                file->data(),
-                file->data() + file->size(),
-            });
-    } else {
-        font = m_impl->font_loader.load_truetype(std::move(*file),
-            {
-                .pixel_height = pixel_height,
-                .oversampling = 2,
-            });
-    }
-
+    auto font = FontLoader::load(
+        path, std::move(*file), m_impl->font_atlas_uploader,
+        {
+            .pixel_height = pixel_height,
+            .oversampling = 2,
+        });
     if (!font) {
         return {};
     }

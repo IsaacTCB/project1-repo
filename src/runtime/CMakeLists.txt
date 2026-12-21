@@ -29,6 +29,7 @@ set(RUNTIME_SOURCES
     renderer/batch_builder_2d.cpp
     fonts/decoders/font_bmfont.cpp
     fonts/decoders/font_truetype.cpp
+    fonts/font_loader.cpp
     fonts/text_layout.cpp
     system/view/view_system_2d.cpp
     debug/sinks/file_log_sink.cpp

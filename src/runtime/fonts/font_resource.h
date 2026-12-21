@@ -73,9 +73,11 @@ public:
         return it->second;
     }
 
+    void set_atlas(TextureHandle texture) {
+        m_atlas = texture;
+    }
+
 private:
-    friend struct FontLoader;
-    friend struct Bmf_FontLoader;
     std::unordered_map<Codepoint, Glyph> m_glyphs;
     std::unordered_map<uint64_t, float> m_kerning;
 

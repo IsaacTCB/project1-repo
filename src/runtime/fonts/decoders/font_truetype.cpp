@@ -2,6 +2,7 @@
 
 #include "core/assertion.h"
 #include "core/math/vec2i.h"
+#include "runtime/fonts/font_loader.h"
 #include "runtime/fonts/font_resource.h"
 
 #include <array>
@@ -12,7 +13,7 @@
 
 #include <stb_truetype.h>
 
-std::optional<FontResource> FontLoader::load_truetype(std::vector<uint8_t> file_data, const FontLoadDesc &opts) {
+std::optional<FontResource> Ttf_FontLoader::load_truetype(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts) {
     ASSERT(m_texture.callback, "FontLoader callbacks was not setup");
 
     if (opts.pixel_height >= INT_MAX) {
@@ -105,11 +106,11 @@ std::optional<FontResource> FontLoader::load_truetype(std::vector<uint8_t> file_
     }
 
     /* 4. submit atlas glyph to gpu (temporary) */
-    result.m_atlas = m_texture.callback(
+    result.set_atlas(m_texture.callback(
         std::move(pixels),
         static_cast<int>(opts.atlas_width),
         static_cast<int>(opts.atlas_height),
-        m_texture.userdata);
+        m_texture.userdata));
     if (!result.valid()) {
         return std::nullopt;
     }

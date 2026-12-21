@@ -8,7 +8,6 @@
 #include "runtime/fonts/decoders/font_bmfont.h"
 #include "runtime/fonts/font_resource.h"
 #include "runtime/image/decoder.h"
-#include "runtime/renderer/render_handles.h"
 
 /* namespace aliases */
 namespace fs = std::filesystem;
@@ -267,9 +266,8 @@ std::optional<FontResource> Bmf_FontLoader::bmfont_to_resource(BmFont &font, std
         return std::nullopt;
     }
 
-    result.m_atlas = m_texture.callback(
-        image, m_texture.userdata);
-    ASSERT(result.m_atlas, "failed to upload atlas texture to renderer");
+    result.set_atlas(m_texture.callback(image, m_texture.userdata));
+    ASSERT(result.atlas(), "failed to upload atlas texture to renderer");
 
     return result;
 }
