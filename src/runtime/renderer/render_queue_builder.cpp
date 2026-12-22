@@ -60,17 +60,21 @@ void RenderQueueBuilder::draw_color(Color color, const Vec2i &position, const Ve
  *  Text Rendering  *
  * ================ */
 
-void RenderQueueBuilder::draw_text_layout(const TextLayout &layout, const Vec2i &position) {
+void RenderQueueBuilder::draw_text_layout_ex(const TextLayout &layout, Color color, const Vec2i &position, const Vec2 &scale, const Vec2 &anchor, float rotation) {
     m_queue.get().emplace_back(RenderCommandDrawText{
         .texture = layout.atlas(),
         .glyphs = m_queue.push_glyphs(layout.glyphs()),
         .pos = Vec2{position},
         .size = layout.size(),
-        .scale = Vec2{1.0f, 1.0f},
-        .anchor = Vec2{0.0f, 0.0f},
-        .rotation = 0.0f,
-        .color = Color{},
+        .scale = scale,
+        .anchor = anchor,
+        .rotation = rotation,
+        .color = color,
     });
+}
+
+void RenderQueueBuilder::draw_text_layout(const TextLayout &layout, const Vec2i &position) {
+    draw_text_layout_ex(layout, Color{}, position, Vec2{1.0f, 1.0f}, Vec2{0.0f, 0.0f}, 0.0f);
 }
 
 /* ugly code so that we dont allocate
@@ -78,7 +82,11 @@ void RenderQueueBuilder::draw_text_layout(const TextLayout &layout, const Vec2i 
  * variables of text layout once that is done. */
 thread_local static TextLayout layout{};
 
+void RenderQueueBuilder::draw_text_ex(const FontResource &font, std::string_view string, Color color, const Vec2i &position, const Vec2 &scale, const Vec2 &anchor, float rotation) {
+    layout.build(font, string);
+    draw_text_layout_ex(layout, color, position, scale, anchor, rotation);
+}
+
 void RenderQueueBuilder::draw_text(const FontResource &font, std::string_view string, const Vec2i &position) {
-    layout.build(font, string, {.align = TextAlign::LEFT});
-    draw_text_layout(layout, position);
+    draw_text_ex(font, string, Color{}, position, Vec2{1.0f, 1.0f}, Vec2{0.0f, 0.0f}, 0.0f);
 }

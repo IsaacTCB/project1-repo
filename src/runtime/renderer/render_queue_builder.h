@@ -39,7 +39,9 @@ public:
      *  Text Rendering  *
      * ================ */
     /* TODO: replace FontResource with font handle */
+    void draw_text_layout_ex(const TextLayout &layout, Color color, const Vec2i &position, const Vec2 &scale, const Vec2 &anchor, float rotation);
     void draw_text_layout(const TextLayout &layout, const Vec2i &position);
+    void draw_text_ex(const FontResource &font, std::string_view string, Color color, const Vec2i &position, const Vec2 &scale, const Vec2 &anchor, float rotation);
     void draw_text(const FontResource &font, std::string_view string, const Vec2i &position);
 
 public:
