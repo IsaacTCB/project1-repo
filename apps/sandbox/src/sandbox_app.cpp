@@ -44,7 +44,7 @@ public:
     }
 
     void on_init() override {
-        m_texture = m_servers.asset.get_texture("test.png");
+        m_texture = m_servers.asset.get_texture("assets/test.png");
         if (m_texture) {
             LOG_TRACE("loaded texture size is {}x{}", m_texture.width(), m_texture.height());
         } else {
