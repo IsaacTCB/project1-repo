@@ -133,6 +133,10 @@ Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on
 
 } // namespace
 
+Vec2 TextLayout::measure(const FontResource &font, std::string_view string) {
+    return walk_text(font, string, [](const auto *, float) {}, [](float, float) {});
+}
+
 void TextLayout::extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align) {
     m_lines.clear();
     m_glyphs.clear();

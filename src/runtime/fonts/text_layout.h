@@ -35,6 +35,9 @@ public:
         build_glyph_quads();
     }
 
+public:
+    [[nodiscard]] static Vec2 measure(const FontResource &font, std::string_view string);
+
 private:
     void extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align);
     void build_glyph_quads();
