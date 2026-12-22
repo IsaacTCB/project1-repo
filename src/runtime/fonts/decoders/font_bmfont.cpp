@@ -45,11 +45,13 @@ public:
     std::vector<Kerning> kerning;
 
     operator bool() const {
-        return this->line_height > 0;
+        return this->scale_width > 0 &&
+               this->scale_height > 0 &&
+               this->line_height > 0;
     }
 };
 
-std::optional<FontResource> Bmf_FontLoader::load(std::string_view file_path, std::span<uint8_t> file_data) {
+std::optional<FontResource> Bmf_FontLoader::load(std::string_view file_path, std::span<uint8_t> file_data) const {
     BmFont font{};
 
     /* TODO: add support for the others descriptor formats (e.g. binary, and possibly xml) */

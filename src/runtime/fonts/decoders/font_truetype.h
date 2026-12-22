@@ -23,11 +23,8 @@ public:
     explicit Ttf_FontLoader(const LoadTextureCallback &texture_load)
         : m_texture(texture_load) {}
 
-    void set_callbacks(const LoadTextureCallback &callback) {
-        m_texture = callback;
-    }
-
-    std::optional<FontResource> load_truetype(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts);
+    [[nodiscard]]
+    std::optional<FontResource> load(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts) const;
 
 private:
     LoadTextureCallback m_texture;

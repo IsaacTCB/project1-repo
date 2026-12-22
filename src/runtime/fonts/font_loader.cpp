@@ -74,5 +74,5 @@ std::optional<FontResource> FontLoader::load(
 
     /* load truetype font */
     return ttf(texture_cb)
-        .load_truetype(std::move(font_data), opts);
+        .load(std::move(font_data), opts);
 }

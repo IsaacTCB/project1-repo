@@ -27,7 +27,8 @@ public:
         m_texture = texture_cb;
     }
 
-    std::optional<FontResource> load(std::string_view file_path, std::span<uint8_t> file_data);
+    [[nodiscard]]
+    std::optional<FontResource> load(std::string_view file_path, std::span<uint8_t> file_data) const;
 
 private:
     bool bmfont_parse_text(BmFont &dst, std::span<uint8_t> data) const;

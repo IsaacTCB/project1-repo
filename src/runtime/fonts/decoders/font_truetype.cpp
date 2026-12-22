@@ -13,7 +13,7 @@
 
 #include <stb_truetype.h>
 
-std::optional<FontResource> Ttf_FontLoader::load_truetype(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts) {
+std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts) const {
     ASSERT(m_texture.callback, "FontLoader callbacks was not setup");
 
     if (opts.pixel_height >= INT_MAX) {
