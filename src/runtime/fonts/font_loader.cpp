@@ -1,8 +1,10 @@
 #include "font_loader.h"
+
 #include "runtime/fonts/decoders/font_bmfont.h"
 #include "runtime/fonts/decoders/font_truetype.h"
 #include "runtime/fonts/font_loader_callbacks.h"
 
+#include <algorithm>
 #include <filesystem>
 
 namespace {
@@ -52,6 +54,14 @@ Ttf_FontLoader ttf(const FontLoader::TextureUploadCallback &texture_cb) {
 
 }; // namespace
 
+bool FontLoader::is_bmfont(const std::filesystem::path &filepath) {
+    auto ext = filepath.extension().generic_string();
+    std::ranges::transform(ext, ext.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return ext == ".fnt" || ext == ".txt";
+}
+
 std::optional<FontResource> FontLoader::load(
     std::string_view path, std::vector<uint8_t> font_data,
     const TextureUploadCallback &texture_cb,
@@ -59,10 +69,7 @@ std::optional<FontResource> FontLoader::load(
     /* HACK: detecting font type just from its extension is
      * not an optimal solution. I personally don't like it. But
      * raylib does it like this so it's prob fine... right? */
-    const auto ext = std::filesystem::path{path}
-                         .extension()
-                         .generic_string();
-    if (ext == ".fnt" || ext == ".txt") {
+    if (is_bmfont(path)) {
         /* for bmfonts, pixel height is ignored */
         return bmf(texture_cb)
             .load(path,

@@ -215,17 +215,17 @@ std::optional<std::vector<uint8_t>> load_file(const std::filesystem::path &path)
 
 }; // namespace
 
+/*
+ * TODO: consider having a manifest file lookup table of normalized names,
+ * w/ stuff like "arial_md" or "arial_xl". This way, the manifest defines
+ * what font face to use and its font size. This would need a complete
+ * revamp of asset service, though.
+ */
 FontRef AssetService::get_font(std::string_view path, uint32_t pixel_height) {
-    /* FIXME: bmfonts ignores pixel height completely, but the font cache key
-     * does not reflect that. Right now, loading a bmfont with different pixel
-     * heights creates 2 different font resources, despite them being exactly
-     * the same.
-     *
-     * A better solution is to lookup a manifest file for normalized names,
-     * stuff like "arial_md" or "arial_xl". That way, the manifest defines
-     * what font face to use and its font size. This would need a complete
-     * revamp of asset service, though.
-     */
+    /* HACK: bmfonts have fixed size baked into the file, so pixel_height gets ignored.
+     * having this line ensures that the key hash won't take that into consideration. */
+    pixel_height = FontLoader::is_bmfont(path) ? 0 : pixel_height;
+
     return m_impl->fonts.get(FontCacheKey{
         .path = std::string{path},
         .pixel_height = pixel_height,

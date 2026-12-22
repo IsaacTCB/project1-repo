@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -16,6 +17,8 @@ struct LoadDesc {
     int atlas_width = 512;
     int atlas_height = 512;
 };
+
+bool is_bmfont(const std::filesystem::path &filepath);
 
 std::optional<FontResource> load(
     std::string_view path, std::vector<uint8_t> font_data,
