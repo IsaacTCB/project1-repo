@@ -243,7 +243,7 @@ std::optional<FontResource> Bmf_FontLoader::bmfont_to_resource(BmFont &font, std
                 .size = Vec2{glyph_size},
                 .bearing = Vec2{
                     static_cast<float>(glyph.xoffset),
-                    static_cast<float>(glyph.yoffset),
+                    static_cast<float>(glyph.yoffset - font.base),
                 },
                 .advance = static_cast<float>(glyph.xadvance),
             });
