@@ -1,5 +1,7 @@
 #include "text_layout.h"
 
+#include "core/math/vec2.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -62,6 +64,73 @@ char32_t decode_utf8(std::string_view string, size_t &i) {
     return code;
 }
 
+template <typename GlyphFunc, typename LineFunc>
+Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on_glyph, LineFunc &&on_line) {
+    const float ascent = font.metrics.ascent;
+    const float height = ascent - font.metrics.descent;
+    const float line_height = height + font.metrics.line_gap;
+
+    const auto *missing_glyph = font.glyph(TextLayout::MISSING_CHAR);
+    const auto *space = font.glyph(U' ');
+    const float tab_width = space ? space->advance * 4.0f : 0.0f;
+
+    char32_t previous = U'\0';
+    float cursor_x = 0.0f;
+    float max_width = 0.0f;
+    size_t line = 0;
+
+    const auto end_line = [&] {
+        const float baseline = std::floor(ascent + (static_cast<float>(line) * line_height));
+        on_line(cursor_x, baseline);
+        max_width = std::max(max_width, cursor_x);
+    };
+
+    for (size_t i = 0; i < string.size();) {
+        if (string[i] == '\n') {
+            end_line();
+            ++line;
+            cursor_x = 0.0f;
+            previous = U'\0';
+            ++i;
+            continue;
+        }
+        if (string[i] == '\r') {
+            ++i;
+            continue;
+        }
+        if (string[i] == '\t') {
+            if (tab_width > 0.0f) { /* jump to the next tab stop */
+                cursor_x = (std::floor(cursor_x / tab_width) + 1.0f) * tab_width;
+            }
+            previous = U'\0';
+            ++i;
+            continue;
+        }
+
+        char32_t code = decode_utf8(string, i); /* advances i */
+        const auto *glyph = font.glyph(code);
+        if (!glyph && missing_glyph) {
+            code = TextLayout::MISSING_CHAR;
+            glyph = missing_glyph;
+        }
+
+        if (!glyph) {
+            continue;
+        }
+
+        /* kerning adjusts the gap before this glyph, so apply it before placing it */
+        if (previous != U'\0') {
+            cursor_x += font.get_kerning(code, previous);
+        }
+        on_glyph(glyph, cursor_x);
+        cursor_x += glyph->advance;
+        previous = code;
+    }
+    end_line(); /* last line */
+
+    return Vec2{max_width, height + (static_cast<float>(line) * line_height)};
+}
+
 } // namespace
 
 void TextLayout::extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align) {
@@ -72,78 +141,20 @@ void TextLayout::extract_glyphs_from_string(const FontResource &font, std::strin
     /* bind texture */
     m_atlas = font.atlas();
 
-    float ascent = font.metrics.ascent;
-    float line_height =
-        (font.metrics.ascent - font.metrics.descent + font.metrics.line_gap);
-
-    const auto *missing_glyph = font.glyph(MISSING_CHAR);
-
-    char32_t previous = U'\0';
-    float cursor_x = 0.0f;
-
     size_t line_begin = 0;
-    float line_width = 0;
-    for (size_t i = 0; i <= string.size();) {
-        if (i == string.size() || string[i] == '\n') {
-            const float baseline_y = std::floor(ascent + (static_cast<float>(m_lines.size()) * line_height));
+    m_size = walk_text(
+        font, string,
+        [&](const auto *glyph, float x) { m_glyphs.emplace_back(glyph, x); },
+        [&](float width, float baseline) {
             m_lines.push_back(Line{
                 .begin = line_begin,
                 .end = m_glyphs.size(),
-                .width = line_width,
-                .x_pos = 0.0f, /* x position offset is updated later */
-                .y_pos = baseline_y,
+                .width = width,
+                .x_pos = 0.0f,
+                .y_pos = baseline,
             });
             line_begin = m_glyphs.size();
-            line_width = 0.0f;
-            cursor_x = 0.0f;
-            previous = U'\0'; /* no kerning across lines */
-            ++i;
-            continue;
-        }
-
-        if (string[i] == '\r') {
-            ++i;
-            continue;
-        }
-
-        char32_t code = decode_utf8(string, i); /* advances i */
-        const auto *glyph = font.glyph(code);
-        if (!glyph && missing_glyph) {
-            code = MISSING_CHAR;
-            glyph = missing_glyph;
-        }
-
-        if (!glyph) {
-            continue;
-        }
-
-        /* kerning adjusts the gap before this glyph, so apply it before placing it */
-        if (previous != U'\0') {
-            const float kerning = font.get_kerning(code, previous);
-            cursor_x += kerning;
-            line_width += kerning;
-        }
-
-        m_glyphs.emplace_back(
-            glyph,
-            cursor_x);
-
-        previous = code;
-        cursor_x += glyph->advance;
-        line_width += glyph->advance;
-    }
-
-    /* calculate size */
-    float max_length = 0.0f;
-    for (const auto &line : m_lines) {
-        max_length = std::max(max_length, line.width);
-    }
-
-    m_size = Vec2{
-        max_length,
-        font.metrics.ascent - font.metrics.descent +
-            (line_height * (static_cast<float>(m_lines.size() - 1))),
-    };
+        });
 
     const auto get_offset_x = [](float box_width, float src_width, TextAlign align) -> float {
         switch (align) {
