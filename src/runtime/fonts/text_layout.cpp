@@ -1,6 +1,7 @@
 #include "text_layout.h"
 
 #include "core/math/vec2.h"
+#include "runtime/fonts/font_resource.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,37 +65,79 @@ char32_t decode_utf8(std::string_view string, size_t &i) {
     return code;
 }
 
+bool is_blank(char c) { return c == ' ' || c == '\t'; }
+bool to_skip(char c) { return c == '\r'; }
+
+const FontResource::Glyph *next_glyph(const FontResource &font, std::string_view string, size_t &i, char32_t &code) {
+    code = decode_utf8(string, i);
+    const auto *glyph = font.glyph(code);
+    if (!glyph) {
+        code = TextLayout::MISSING_CHAR;
+        glyph = font.glyph(code);
+    }
+    return glyph;
+}
+
+/* where the cursor would end up after the word starting at i */
+float word_end(const FontResource &font, std::string_view string, size_t i,
+    char32_t previous, float x) {
+    while (i < string.size() && !is_blank(string[i]) && string[i] != '\n') {
+        if (to_skip(string[i])) {
+            ++i;
+            continue;
+        }
+
+        char32_t code = 0;
+        const auto *glyph = next_glyph(font, string, i, code); /* advances i */
+        if (!glyph) {
+            continue;
+        }
+
+        if (previous != U'\0') {
+            x += font.get_kerning(code, previous);
+        }
+        x += glyph->advance;
+        previous = code;
+    }
+    return x;
+}
+
 template <typename GlyphFunc, typename LineFunc>
-Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on_glyph, LineFunc &&on_line) {
+Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on_glyph, LineFunc &&on_line, float wrap_width) {
     const float ascent = font.metrics.ascent;
     const float height = ascent - font.metrics.descent;
     const float line_height = height + font.metrics.line_gap;
 
-    const auto *missing_glyph = font.glyph(TextLayout::MISSING_CHAR);
     const auto *space = font.glyph(U' ');
     const float tab_width = space ? space->advance * 4.0f : 0.0f;
 
     char32_t previous = U'\0';
     float cursor_x = 0.0f;
+    float ink_end = 0.0f; /* end of the last non-blank glyph */
     float max_width = 0.0f;
     size_t line = 0;
+    bool word_start = true;
 
     const auto end_line = [&] {
         const float baseline = std::floor(ascent + (static_cast<float>(line) * line_height));
-        on_line(cursor_x, baseline);
-        max_width = std::max(max_width, cursor_x);
+        on_line(ink_end, baseline);
+        max_width = std::max(max_width, ink_end);
+    };
+    const auto new_line = [&] {
+        end_line();
+        ++line;
+        cursor_x = ink_end = 0.0f;
+        previous = U'\0';
     };
 
     for (size_t i = 0; i < string.size();) {
         if (string[i] == '\n') {
-            end_line();
-            ++line;
-            cursor_x = 0.0f;
-            previous = U'\0';
+            new_line();
+            word_start = true;
             ++i;
             continue;
         }
-        if (string[i] == '\r') {
+        if (to_skip(string[i])) {
             ++i;
             continue;
         }
@@ -103,28 +146,40 @@ Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on
                 cursor_x = (std::floor(cursor_x / tab_width) + 1.0f) * tab_width;
             }
             previous = U'\0';
+            word_start = true;
             ++i;
             continue;
         }
 
-        char32_t code = decode_utf8(string, i); /* advances i */
-        const auto *glyph = font.glyph(code);
-        if (!glyph && missing_glyph) {
-            code = TextLayout::MISSING_CHAR;
-            glyph = missing_glyph;
+        const bool blank = is_blank(string[i]);
+        if (!blank && word_start && wrap_width > 0.0f && ink_end > 0.0f &&
+            word_end(font, string, i, previous, cursor_x) > wrap_width) {
+            new_line();
         }
+        word_start = blank;
 
+        char32_t code = 0;
+        const auto *glyph = next_glyph(font, string, i, code); /* advances i */
         if (!glyph) {
             continue;
         }
 
-        /* kerning adjusts the gap before this glyph, so apply it before placing it */
-        if (previous != U'\0') {
-            cursor_x += font.get_kerning(code, previous);
+        float kerning = previous != U'\0' ? font.get_kerning(code, previous) : 0.0f;
+
+        /* a single word wider than the line gets split */
+        if (!blank && wrap_width > 0.0f && ink_end > 0.0f &&
+            cursor_x + kerning + glyph->advance > wrap_width) {
+            new_line();
+            kerning = 0.0f;
         }
+
+        cursor_x += kerning;
         on_glyph(glyph, cursor_x);
         cursor_x += glyph->advance;
         previous = code;
+        if (!blank) {
+            ink_end = cursor_x;
+        }
     }
     end_line(); /* last line */
 
@@ -133,11 +188,11 @@ Vec2 walk_text(const FontResource &font, std::string_view string, GlyphFunc &&on
 
 } // namespace
 
-Vec2 TextLayout::measure(const FontResource &font, std::string_view string) {
-    return walk_text(font, string, [](const auto *, float) {}, [](float, float) {});
+Vec2 TextLayout::measure(const FontResource &font, std::string_view string, const TextLayoutMeasureParams &params) {
+    return walk_text(font, string, [](const auto *, float) {}, [](float, float) {}, params.wrap_width);
 }
 
-void TextLayout::extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align) {
+void TextLayout::extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align, float wrap_width) {
     m_lines.clear();
     m_glyphs.clear();
     m_glyphs.reserve(string.size());
@@ -158,7 +213,8 @@ void TextLayout::extract_glyphs_from_string(const FontResource &font, std::strin
                 .y_pos = baseline,
             });
             line_begin = m_glyphs.size();
-        });
+        },
+        wrap_width);
 
     const auto get_offset_x = [](float box_width, float src_width, TextAlign align) -> float {
         switch (align) {
@@ -166,7 +222,7 @@ void TextLayout::extract_glyphs_from_string(const FontResource &font, std::strin
             default:
                 return 0.0f;
             case TextAlign::CENTER:
-                return (box_width - src_width) * 0.5f;
+                return std::floor((box_width - src_width) * 0.5f);
             case TextAlign::RIGHT:
                 return box_width - src_width;
         }

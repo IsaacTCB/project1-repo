@@ -16,8 +16,13 @@ enum class TextAlign : uint8_t {
     RIGHT,
 };
 
-struct TextLayoutParams {
+struct TextLayoutBuildParams {
     TextAlign align = TextAlign::LEFT;
+    float wrap_width = 0.0f;
+};
+
+struct TextLayoutMeasureParams {
+    float wrap_width = 0.0f;
 };
 
 class TextLayout {
@@ -30,16 +35,16 @@ public:
     [[nodiscard]] const Vec2 &size() const { return m_size; }
     [[nodiscard]] TextureHandle atlas() const { return m_atlas; }
 
-    void build(const FontResource &font, std::string_view string, const TextLayoutParams params = {}) {
-        extract_glyphs_from_string(font, string, params.align);
+    void build(const FontResource &font, std::string_view string, const TextLayoutBuildParams &params = {}) {
+        extract_glyphs_from_string(font, string, params.align, params.wrap_width);
         build_glyph_quads();
     }
 
 public:
-    [[nodiscard]] static Vec2 measure(const FontResource &font, std::string_view string);
+    [[nodiscard]] static Vec2 measure(const FontResource &font, std::string_view string, const TextLayoutMeasureParams &params = {});
 
 private:
-    void extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align);
+    void extract_glyphs_from_string(const FontResource &font, std::string_view string, TextAlign align, float wrap_width);
     void build_glyph_quads();
 
 private:
