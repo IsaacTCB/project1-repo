@@ -250,7 +250,7 @@ std::optional<FontResource> Bmf_FontLoader::bmfont_to_resource(BmFont &font, std
     /* 3. apply kerning table */
     for (const auto &kern : font.kerning) {
         result.set_kerning(
-            kern.first, kern.second,
+            kern.second, kern.first, /* takes current, then previous. */
             static_cast<float>(kern.amount));
     }
 
