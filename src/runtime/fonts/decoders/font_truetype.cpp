@@ -2,16 +2,65 @@
 
 #include "core/assertion.h"
 #include "core/math/vec2i.h"
+#include "runtime/fonts/font_charset.h"
 #include "runtime/fonts/font_loader.h"
 #include "runtime/fonts/font_resource.h"
 
-#include <array>
 #include <climits>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 #include <stb_truetype.h>
+
+namespace {
+
+struct CharsetRange {
+    FontCharset flag;
+    int first;
+    int last; /* inclusive */
+};
+
+/* unicode charset ranges, must not overlap */
+constexpr CharsetRange CHARSET_RANGES[] = {
+    {.flag = FontCharset::Latin1, .first = 0x00A0, .last = 0x00FF},
+    {.flag = FontCharset::LatinExtendedA, .first = 0x0100, .last = 0x017F},
+    {.flag = FontCharset::LatinExtendedB, .first = 0x0180, .last = 0x024F},
+    {.flag = FontCharset::Greek, .first = 0x0370, .last = 0x03FF},
+    {.flag = FontCharset::Cyrillic, .first = 0x0400, .last = 0x04FF},
+    {.flag = FontCharset::Punctuation, .first = 0x2010, .last = 0x205E},
+    {.flag = FontCharset::Currency, .first = 0x20A0, .last = 0x20C0},
+};
+
+std::vector<int> collect_codepoints(const stbtt_fontinfo &info, FontCharset charsets) {
+    constexpr int ASCII_FIRST_CHAR = 32;
+    constexpr int ASCII_CHAR_COUNT = 95;
+
+    std::vector<int> codepoints;
+
+    /* ASCII is unconditional, always present */
+    codepoints.reserve(ASCII_CHAR_COUNT);
+    for (int i = 0; i < static_cast<int>(ASCII_CHAR_COUNT); ++i) {
+        codepoints.push_back(static_cast<int>(ASCII_FIRST_CHAR) + i);
+    }
+
+    /* load extended charsets, if enabled */
+    for (const auto &range : CHARSET_RANGES) {
+        if (!has_charset(charsets, range.flag)) {
+            continue;
+        }
+        for (int cp = range.first; cp <= range.last; ++cp) {
+            /* skip what the font lacks, so it wastes no atlas space */
+            if (stbtt_FindGlyphIndex(&info, cp) != 0) {
+                codepoints.push_back(cp);
+            }
+        }
+    }
+
+    return codepoints;
+}
+
+} // namespace
 
 std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data, const FontLoader::LoadDesc &opts) const {
     ASSERT(m_texture.callback, "FontLoader callbacks was not setup");
@@ -23,13 +72,13 @@ std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data,
         return {};
     }
 
-    constexpr auto FIRST_CHAR = FontResource::FIRST_CHAR;
-    constexpr auto CHAR_COUNT = FontResource::CHAR_COUNT;
-
     stbtt_fontinfo info{};
     if (!stbtt_InitFont(&info, file_data.data(), 0)) {
         return std::nullopt;
     }
+
+    std::vector<int> codepoints = collect_codepoints(info, opts.charsets);
+    const int count = static_cast<int>(codepoints.size());
 
     /* 1. generate glyph atlas image */
     std::vector<uint8_t> pixels(
@@ -45,16 +94,20 @@ std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data,
 
     stbtt_PackSetOversampling(&pack, opts.oversampling, opts.oversampling);
 
-    std::array<stbtt_packedchar, FontResource::CHAR_COUNT> packed{};
-    if (!stbtt_PackFontRange(
-            &pack, file_data.data(),
-            0, static_cast<float>(opts.pixel_height),
-            FontResource::FIRST_CHAR, FontResource::CHAR_COUNT,
-            packed.data())) {
-        stbtt_PackEnd(&pack);
+    std::vector<stbtt_packedchar> packed(codepoints.size());
+
+    stbtt_pack_range range{};
+    range.font_size = static_cast<float>(opts.pixel_height);
+    range.array_of_unicode_codepoints = codepoints.data();
+    range.num_chars = count;
+    range.chardata_for_range = packed.data();
+
+    const int packed_ok = stbtt_PackFontRanges(&pack, file_data.data(), 0, &range, 1);
+    stbtt_PackEnd(&pack);
+    if (!packed_ok) {
+        /* usually means the atlas is too small for the chosen charsets */
         return std::nullopt;
     }
-    stbtt_PackEnd(&pack);
 
     FontResource result;
 
@@ -73,7 +126,14 @@ std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data,
         static_cast<float>(opts.atlas_width),
         static_cast<float>(opts.atlas_height),
     };
-    for (int i = 0; i < CHAR_COUNT; ++i) {
+
+    /* look up glyph indices once */
+    std::vector<int> glyph_indices(codepoints.size());
+    for (int i = 0; i < count; ++i) {
+        glyph_indices[i] = stbtt_FindGlyphIndex(&info, codepoints[i]);
+    }
+
+    for (int i = 0; i < count; ++i) {
         const auto &g = packed[i];
         const FontResource::Glyph glyph{
             .uv_min =
@@ -91,17 +151,19 @@ std::optional<FontResource> Ttf_FontLoader::load(std::vector<uint8_t> file_data,
             },
             .advance = g.xadvance,
         };
-        result.add_glyph(
-            static_cast<FontResource::Codepoint>(FIRST_CHAR + i),
-            glyph);
+        const auto previous = static_cast<FontResource::Codepoint>(codepoints[i]);
+        result.add_glyph(previous, glyph);
 
         /* get kerning values */
-        for (int j = 0; j < CHAR_COUNT; ++j) {
-            int kern = stbtt_GetCodepointKernAdvance(&info, FIRST_CHAR + i, FIRST_CHAR + j);
+        for (int j = 0; j < count; ++j) {
+            const int kern = stbtt_GetGlyphKernAdvance(&info, glyph_indices[i], glyph_indices[j]);
             if (kern == 0) {
                 continue;
             }
-            result.set_kerning(i, j, static_cast<float>(kern) * scale);
+            result.set_kerning(
+                static_cast<FontResource::Codepoint>(codepoints[j]),
+                previous,
+                static_cast<float>(kern) * scale);
         }
     }
 

@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "runtime/fonts/font_charset.h"
 #include "runtime/fonts/font_loader_callbacks.h"
 #include "runtime/fonts/font_resource.h"
 
@@ -16,6 +17,7 @@ struct LoadDesc {
     uint8_t oversampling = 2;
     int atlas_width = 512;
     int atlas_height = 512;
+    FontCharset charsets = FontCharset::None;
 };
 
 bool is_bmfont(const std::filesystem::path &filepath);

@@ -11,6 +11,7 @@
 
 #include "runtime/asset_cache.h"
 #include "runtime/asset_ref.h"
+#include "runtime/fonts/font_charset.h"
 #include "runtime/fonts/font_loader.h"
 #include "runtime/fonts/font_loader_callbacks.h"
 #include "runtime/fonts/font_resource.h"
@@ -243,6 +244,7 @@ FontResource AssetService::load_font(std::string_view path, uint32_t pixel_heigh
         {
             .pixel_height = pixel_height,
             .oversampling = 2,
+            .charsets = FontCharset::Latin1,
         });
     if (!font) {
         return {};

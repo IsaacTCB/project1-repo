@@ -8,11 +8,6 @@
 
 class FontResource {
 public:
-    /* standard ASCII font range */
-    static constexpr int FIRST_CHAR = 32;
-    static constexpr int CHAR_COUNT = 95;
-
-public:
     using Codepoint = char32_t;
 
     struct Metrics {
