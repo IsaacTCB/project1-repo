@@ -88,7 +88,9 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          find build/ci/apps/${{ env.CMAKE_TARGET }} -maxdepth 1 -type f ! -name '*.cmake' -exec cp {} dist/ \;
+          out=build/ci/apps/${{ env.CMAKE_TARGET }}
+          find "$out" -maxdepth 1 -type f ! -name '*.cmake' -exec cp {} dist/ \;
+          cp -r "$out/assets" dist/
           tar -czf ${{ env.CMAKE_TARGET }}-linux-gcc-${{ matrix.build_type }}.tar.gz -C dist .
 
       - name: Upload artifact

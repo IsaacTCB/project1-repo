@@ -548,9 +548,9 @@ void EngineRuntime::render() {
 }
 
 void EngineRuntime::close() {
-    /* this is require to address early-exit before
-     * ::init() edgecases (happens whenever a launch
-     * arg parser fails or smth) */
+    /* we need this to fix a segfault that appears
+     * whenever an early-exit happens. (i.e. passing
+     * --version as a launch arg). */
     if (!m_app) {
         return;
     }
