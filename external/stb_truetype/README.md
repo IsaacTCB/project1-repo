@@ -14,5 +14,5 @@ found at [the stb repository](https://github.com/nothings/stb).
 ## Changes from upstream
 
 - Moved `stb_truetype.h` into `include` directory
-- Created `src/stb_truetype.cpp` file.
+- Created `src/stb_truetype.c` file.
 - Added `CMakeLists.txt` file.
