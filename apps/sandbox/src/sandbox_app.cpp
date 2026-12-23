@@ -60,11 +60,11 @@ public:
         m_camera.zoom = 0.8f;
         m_camera.anchor = Camera2D::AnchorMode::CENTER;
 
-        /* TEMPORARY: load font directly */
-        const char *font_name = "font.otf";
-        m_font = m_servers.asset.get_font(font_name, 18);
+        /* TEMPORARY: load ttf font directly */
+        constexpr std::string_view DEFAULT_FONT_PATH = "assets/font.otf";
+        m_font = m_servers.asset.get_font(DEFAULT_FONT_PATH, 18);
         if (m_font) {
-            LOG_TRACE("loaded '{}' successfully.", font_name);
+            LOG_TRACE("loaded '{}' successfully.", DEFAULT_FONT_PATH);
         }
     }
 
