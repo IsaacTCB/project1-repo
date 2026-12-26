@@ -1,5 +1,8 @@
 #include "asset_service.h"
 
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <string_view>
 #include <utility>
 
@@ -8,11 +11,47 @@
 
 #include "runtime/asset_cache.h"
 #include "runtime/asset_ref.h"
+#include "runtime/fonts/font_charset.h"
+#include "runtime/fonts/font_loader.h"
+#include "runtime/fonts/font_loader_callbacks.h"
+#include "runtime/fonts/font_resource.h"
 #include "runtime/image/decoder.h"
 #include "runtime/renderer/render_handles.h"
 
+namespace {
+
+template <typename T>
+void hash_combine(std::size_t &seed, const T &value) {
+    seed ^= std::hash<T>{}(value) +
+            (seed << 6) +
+            (seed >> 2);
+}
+
+struct FontCacheKey {
+    std::string path;
+    uint32_t pixel_height;
+
+    bool operator==(const FontCacheKey &other) const {
+        return path == other.path &&
+               pixel_height == other.pixel_height;
+    }
+};
+
+struct FontCacheKeyHash {
+    std::size_t operator()(const FontCacheKey &key) const {
+        std::size_t seed = 0;
+        hash_combine(seed, key.path);
+        hash_combine(seed, key.pixel_height);
+        return seed;
+    }
+};
+
+} // namespace
+
 struct AssetService::Impl {
     AssetCache<TextureAsset> textures;
+    AssetCache<FontResource, FontCacheKey, FontCacheKeyHash, std::equal_to<>> fonts;
+    FontLoader::TextureUploadCallback font_atlas_uploader;
 };
 
 AssetService::AssetService() = default;
@@ -21,14 +60,33 @@ AssetService::AssetService(const Provider &provider)
     : m_provider{provider} {
     m_impl = std::make_unique<Impl>();
 
+    m_impl->font_atlas_uploader = {
+        .callback = [](ImageData &image, void *userdata) {
+            auto *asset = static_cast<AssetService *>(userdata);
+            return asset->m_provider.renderer.load_texture(image, asset->m_provider.renderer.userdata)
+                .handle;
+        },
+        .userdata = this,
+    };
+
     /* config texture callbacks */
-    auto texture_load_fn = [this](std::string_view path) {
+    auto texture_load_fn = [this](const std::string &path) {
         return this->load_texture(path);
     };
     auto texture_unload_fn = [this](const auto &handle) {
         this->unload_texture(handle);
     };
     m_impl->textures.set_load_callbacks(texture_load_fn, texture_unload_fn);
+
+    /* config font callbacks */
+    auto font_load_fn = [this](const FontCacheKey &font) {
+        return this->load_font(font.path, font.pixel_height);
+    };
+    auto font_unload_fn = [this](const FontResource &handle) {
+        m_provider.renderer.unload_texture(
+            handle.atlas(), m_provider.renderer.userdata);
+    };
+    m_impl->fonts.set_load_callbacks(font_load_fn, font_unload_fn);
 }
 
 AssetService::~AssetService() {
@@ -134,4 +192,64 @@ void AssetService::unload_texture(const TextureAsset &texture) const {
     ASSERT(m_provider.renderer.unload_texture);
     ASSERT(texture.handle, "Attempted to destroy an invalid handle");
     m_provider.renderer.unload_texture(texture.handle, m_provider.renderer.userdata);
+}
+
+namespace {
+
+std::optional<std::vector<uint8_t>> load_file(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return std::nullopt;
+    }
+
+    file.seekg(0, std::ios::end);
+    size_t size = file.tellg();
+    file.seekg(0, std::ios::beg);
+
+    std::vector<uint8_t> file_data(size);
+    file.read(
+        reinterpret_cast<char *>(file_data.data()),
+        file_data.size());
+
+    return file_data;
+}
+
+}; // namespace
+
+/*
+ * TODO: consider having a manifest file lookup table of normalized names,
+ * w/ stuff like "arial_md" or "arial_xl". This way, the manifest defines
+ * what font face to use and its font size. This would need a complete
+ * revamp of asset service, though.
+ */
+FontRef AssetService::get_font(std::string_view path, uint32_t pixel_height) {
+    /* HACK: bmfonts have fixed size baked into the file, so pixel_height gets ignored.
+     * having this line ensures that the key hash won't take that into consideration. */
+    pixel_height = FontLoader::is_bmfont(path) ? 0 : pixel_height;
+
+    return m_impl->fonts.get(FontCacheKey{
+        .path = std::string{path},
+        .pixel_height = pixel_height,
+    });
+}
+
+FontResource AssetService::load_font(std::string_view path, uint32_t pixel_height) {
+    auto file = load_file(path);
+    if (!file) {
+        return {};
+    }
+
+    auto font = FontLoader::load(
+        path, std::move(*file), m_impl->font_atlas_uploader,
+        {
+            .pixel_height = pixel_height,
+            .oversampling = 2,
+            .charsets = FontCharset::Latin1,
+        });
+    if (!font) {
+        return {};
+    }
+
+    LOG_TRACE("loaded font '{}' ph={}", path, pixel_height);
+    return *font;
 }

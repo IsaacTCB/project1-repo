@@ -4,6 +4,8 @@ engine_create_application(${EXAMPLE_NAME}
 
 set(EXAMPLE_ASSETS
     assets/test.png
+    assets/font.otf
+    assets/font.license.txt # license text, not a game asset.
 )
 
 # Adds engine-level warnings and compile definitions

@@ -13,7 +13,7 @@
 #include "core/events/input_events.h"
 #include "core/events/platform_events.h"
 #include "core/events/window_events.h"
-#include "core/input/keyboard.h"
+#include "core/image/image.h"
 #include "core/logger.h"
 #include "core/math/color.h"
 #include "core/math/vec2.h"

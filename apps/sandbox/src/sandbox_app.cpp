@@ -14,6 +14,8 @@
 #include "runtime/app/context/frame_context.h"
 #include "runtime/asset_service.h"
 #include "runtime/camera_2d_utils.h"
+#include "runtime/fonts/font_resource.h"
+#include "runtime/fonts/text_layout.h"
 #include "runtime/input_service.h"
 
 #include "entity.h"
@@ -57,6 +59,13 @@ public:
 
         m_camera.zoom = 0.8f;
         m_camera.anchor = Camera2D::AnchorMode::CENTER;
+
+        /* TEMPORARY: load ttf font directly */
+        constexpr std::string_view DEFAULT_FONT_PATH = "assets/font.otf";
+        m_font = m_servers.asset.get_font(DEFAULT_FONT_PATH, 18);
+        if (m_font) {
+            LOG_TRACE("loaded '{}' successfully.", DEFAULT_FONT_PATH);
+        }
     }
 
     void on_update(UpdateContext &ctx) override {
@@ -149,6 +158,17 @@ public:
         ctx.queue.draw_color(Color{88, 90, 220}, {0, 0}, {400, 400});
         ctx.queue.draw_color(Color{48, 45, 120, 80}, {40, 40}, {320, 320});
 
+        if (m_font) {
+            static TextLayout layout;
+            static bool s_once = true;
+            if (s_once) {
+                layout.build(
+                    m_font.resource(), "The brown fox jumps\nover the lazy dog\n\r--------------------\nCheck this out!!", {.align = TextAlign::CENTER});
+                s_once = false;
+            }
+            ctx.queue.draw_text_layout(layout, {0, 0});
+        }
+
         for (const auto &entity : m_entities) {
             Vec2i draw_pos{entity.pos};
 
@@ -197,6 +217,7 @@ private:
     std::vector<Entity> m_entities;
     TextureRef m_texture;
     Camera2D m_camera;
+    FontRef m_font;
 
     ViewContext2D m_view_context;
 };
