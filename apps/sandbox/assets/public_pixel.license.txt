@@ -1,0 +1,14 @@
+Public Pixel Font
+https://ggbot.itch.io/public-pixel-font.
+============================================================
+
+Designed by: GGBotNet
+https://www.ggbot.net/fonts/.
+
+The font is designed using a monospaced 8x8 grid.
+The font Public Pixel contains 1324 glyphs.
+
+-----------------------------------------------------------
+
+This Font Software is licensed under the Creative Commons Zero v1.0 Universal.
+This license is available with a FAQ at: https://creativecommons.org/publicdomain/zero/1.0/
