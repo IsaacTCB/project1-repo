@@ -9,6 +9,8 @@
 #include "scenes/main/main.h"
 #include "scenes/menu/menu.h"
 
+#include <optional>
+
 class SandboxApplication : public IApplication {
     DECLARE_APP(SandboxApplication);
 
