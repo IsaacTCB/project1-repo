@@ -14,7 +14,6 @@
 #include "ui_pad.h"
 
 #include <algorithm>
-#include <imgui.h>
 #include <utility>
 #include <vector>
 
