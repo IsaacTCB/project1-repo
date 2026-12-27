@@ -139,14 +139,9 @@ public:
         ctx.queue.draw_color(Color{48, 45, 120, 80}, {40, 40}, {320, 320});
 
         if (m_font) {
-            static TextLayout layout;
-            static bool s_once = true;
-            if (s_once) {
-                layout.build(
-                    m_font.resource(), "The brown fox jumps\nover the lazy dog\n\r--------------------\nCheck this out!!", {.align = TextAlign::CENTER});
-                s_once = false;
-            }
-            ctx.queue.draw_text_layout(layout, {0, 0});
+            m_layout.build(
+                m_font.resource(), "The brown fox jumps\nover the lazy dog\n\r--------------------\nCheck this out!!", {.align = TextAlign::CENTER});
+            ctx.queue.draw_text_layout(m_layout, {0, 0});
         }
 
         for (const auto &entity : m_entities) {
@@ -195,6 +190,8 @@ private:
     Camera2D m_camera;
     FontRef m_font;
     ViewContext2D m_view_context;
+
+    TextLayout m_layout{};
 };
 
 } // namespace
