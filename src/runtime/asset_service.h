@@ -8,6 +8,7 @@
 #include "core/math/vec2i.h"
 #include "runtime/fonts/font_resource.h"
 #include "runtime/renderer/render_handles.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 #include "asset_ref.h"
 
@@ -54,14 +55,7 @@ class AssetService {
 public:
     class Provider {
     public:
-        using LoadFn = TextureAsset (*)(ImageData &image, void *userdata);
-        using UnloadFn = void (*)(TextureHandle handle, void *userdata);
-
-        struct {
-            LoadFn load_texture = nullptr;
-            UnloadFn unload_texture = nullptr;
-            void *userdata = nullptr;
-        } renderer{};
+        ITextureStore *texture = nullptr;
     };
 
 public:

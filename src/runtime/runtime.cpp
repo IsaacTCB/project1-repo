@@ -13,14 +13,12 @@
 #include "core/events/input_events.h"
 #include "core/events/platform_events.h"
 #include "core/events/window_events.h"
-#include "core/image/image.h"
 #include "core/logger.h"
 #include "core/math/color.h"
 #include "core/math/vec2.h"
 #include "core/math/vec2i.h"
 #include "platform/api/event_server.h"
 
-#include "renderer/render_handles.h"
 #include "renderer/render_queue.h"
 #include "renderer/renderer_2d.h"
 
@@ -305,29 +303,7 @@ void EngineRuntime::init(IApplicationHandler &app_handler) {
     /* initialize asset service */
     m_asset_service.reset();
     m_asset_service.emplace(::AssetService::Provider{
-        .renderer = {
-            .load_texture = [](ImageData &image, void *userdata) -> TextureAsset {
-                ASSERT(userdata);
-                auto *renderer = static_cast<Renderer2D *>(userdata);
-
-                const auto handle = renderer->load_texture(image);
-                if (!handle) {
-                    return {};
-                }
-                return {
-                    .handle = handle,
-                    .format = image.format,
-                    .size = Vec2i{static_cast<int>(image.width), static_cast<int>(image.height)},
-                    .native_handle = renderer->get_texture_native_handle(handle),
-                };
-            },
-            .unload_texture = [](TextureHandle texture, void *userdata) -> void {
-                ASSERT(userdata);
-                auto *renderer = static_cast<Renderer2D *>(userdata);
-                renderer->destroy_texture(texture);
-            },
-            .userdata = &(*m_renderer),
-        },
+        .texture = &m_renderer->texture(),
     });
     /* poll window size */
     Vec2i display_size = m_platform.display.get_size(m_window);

@@ -9,6 +9,7 @@
 
 #include "graphics/api/render_device.h"
 #include "runtime/app/context/frame_context.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 #include "batch_builder_2d.h"
 #include "render_handles.h"
@@ -23,8 +24,8 @@ public:
 
     Renderer2D(const Renderer2D &rhs) = delete;
     Renderer2D &operator=(const Renderer2D &rhs) = delete;
-    Renderer2D(Renderer2D &&rhs) noexcept = default;
-    Renderer2D &operator=(Renderer2D &&rhs) noexcept = default;
+    Renderer2D(Renderer2D &&rhs) noexcept;
+    Renderer2D &operator=(Renderer2D &&rhs) noexcept;
 
 public:
     bool attach_device(std::unique_ptr<IRenderDeviceFactory> factory);
@@ -44,10 +45,8 @@ public:
     /* ================== *
      *  Texture Actions   *
      * ================== */
-
-    TextureHandle load_texture(ImageData &data);
-    void destroy_texture(TextureHandle texture);
-    uint64_t get_texture_native_handle(TextureHandle texture);
+    [[nodiscard]] const ITextureStore &texture() const;
+    [[nodiscard]] ITextureStore &texture();
     void set_filtering(bool filter) {
         m_filter = filter;
     }
@@ -90,4 +89,7 @@ private:
     std::optional<BatchBuilder2D> m_batch;
     std::unique_ptr<IRenderDevice> m_rd;
     Viewport m_screen_viewport;
+
+    class TextureStore;
+    std::unique_ptr<TextureStore> m_textures;
 };
