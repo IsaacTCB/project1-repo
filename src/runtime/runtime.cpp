@@ -30,6 +30,7 @@
 #include "runtime/app/context/frame_context.h"
 #include "runtime/debug/sinks/file_log_sink.h"
 #include "runtime/renderer/render_queue_builder.h"
+#include "runtime/renderer/stores/texture_store.h"
 #include "runtime/system/view/view_system_2d.h"
 #include "runtime/version.h"
 #include "server/display_server.h"
@@ -287,8 +288,9 @@ void EngineRuntime::init(IApplicationHandler &app_handler) {
     }
 
     /* enable filtering */
-    m_renderer->set_filtering(
-        m_app_config.display.filter_textures);
+    m_renderer->texture().set_global_filter(
+        m_app_config.display.filter_textures ? TextureFilterOverride::LINEAR
+                                             : TextureFilterOverride::NEAREST);
 
 #if ENABLE_IMGUI
     m_imgui_editor.init(m_platform.display, m_window);

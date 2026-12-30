@@ -1,15 +1,21 @@
 #pragma once
 
 #include "core/image/image.h"
-#include "core/math/vec2i.h"
 #include "runtime/renderer/render_handles.h"
 
 #include <cstdint>
 #include <optional>
 
+enum class TextureFilterOverride : uint8_t {
+    DISABLED, /* uses global setting */
+    NEAREST,
+    LINEAR,
+};
+
 struct TextureInfo {
     /* TODO: add width, height, format, filtering, etc... */
     uint64_t native;
+    TextureFilterOverride filter;
     // Vec2i size;
 };
 
@@ -28,6 +34,43 @@ public:
         const auto info = this->info(texture);
         return info ? info->native : 0u;
     }
+
+    /**
+     * @brief Override sampler filtering on a per-texture basis.
+     *
+     * For changing global filter state, check set_global_filter().
+     *
+     * @param texture Valid texture.
+     * @param filter Filter override mode.
+     */
+    virtual void set_filter(TextureHandle texture, TextureFilterOverride filter) = 0;
+
+    /**
+     * @brief Returns the current override for a specific texture.
+     *
+     * This is not the effective filter state! If the texture has no override set,
+     * this function should return TextureFilterOverride::DISABLED.
+     *
+     * @param texture Valid texture.
+     * @return Per-texture sampler filter states. One of ::TextureFilterOverride,
+     * DISABLED if texture is invalid.
+     */
+    [[nodiscard]] TextureFilterOverride get_filter(TextureHandle texture) const {
+        const auto info = this->info(texture);
+        return info ? info->filter : TextureFilterOverride::DISABLED;
+    }
+
+    /**
+     * @brief Updates the default global texture sampler filtering.
+     * @param filter One of ::TextureFilterOverride. Passing DISABLED defaults to LINEAR.
+     */
+    virtual void set_global_filter(TextureFilterOverride filter) = 0;
+
+    /**
+     * @brief Returns the current global texture sampler filtering state.
+     * @return One of ::TextureFilterOverride.
+     */
+    [[nodiscard]] virtual TextureFilterOverride get_global_filter() const = 0;
 
     // [[nodiscard]] Vec2i get_size(TextureHandle texture) const {
     //     const auto info = this->info(texture);

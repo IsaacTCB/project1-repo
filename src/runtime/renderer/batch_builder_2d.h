@@ -10,7 +10,9 @@
 #include "core/math/vec3.h"
 
 #include "graphics/api/render_device.h"
+#include "graphics/api/render_device_handles.h"
 #include "runtime/renderer/render_handles.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 struct DrawRectDesc {
 private:
@@ -36,8 +38,8 @@ public:
 
 class BatchBuilder2D {
 public:
-    BatchBuilder2D(IRenderDevice *rd)
-        : m_rd(rd) {};
+    BatchBuilder2D(IRenderDevice *rd, ITextureStore *tex_store)
+        : m_rd(rd), m_textures(tex_store) {};
 
     void init(size_t quad_count = 1000);
     void close();
@@ -51,11 +53,9 @@ private:
 private:
     struct BatchKey {
         TextureHandle texture;
-        SamplerHandle sampler;
 
         bool operator==(const BatchKey &rhs) const {
-            return rhs.texture == texture &&
-                   rhs.sampler == sampler;
+            return rhs.texture == texture;
         }
 
         bool operator!=(const BatchKey &rhs) const {
@@ -75,6 +75,9 @@ private:
 
     void set_batch_key(const BatchKey &key);
 
+    [[nodiscard]]
+    SamplerHandle effective_sampler(TextureHandle texture);
+
 private:
     struct BatchState {
         PipelineHandle pipeline;
@@ -92,4 +95,9 @@ private:
 
     std::optional<BatchKey> m_current_key;
     IRenderDevice *m_rd;
+
+    /* non-owning reference to the renderer's texture storage.
+     * TODO: use Renderer2D::TextureStore directly
+     * instead of its parent abstract interface. */
+    const ITextureStore *m_textures;
 };

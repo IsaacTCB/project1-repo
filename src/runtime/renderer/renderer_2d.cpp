@@ -2,8 +2,10 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <variant>
 
 #include "core/assertion.h"
@@ -14,6 +16,7 @@
 #include "core/view_context_2d.h"
 #include "graphics/api/render_device.h"
 #include "graphics/api/render_device_factory.h"
+#include "runtime/renderer/batch_builder_2d.h"
 #include "runtime/renderer/render_handles.h"
 #include "runtime/renderer/render_queue.h"
 #include "runtime/renderer/stores/texture_store.h"
@@ -47,6 +50,9 @@ public:
 
     void destroy(TextureHandle texture) override {
         m_rd->destroy_texture(texture);
+        if (auto *r = find(texture)) {
+            r->alive = false;
+        }
     }
 
     [[nodiscard]] bool has(TextureHandle texture) const override {
@@ -59,12 +65,71 @@ public:
         if (!info) {
             return std::nullopt;
         }
-        return TextureInfo{
-            .native = info->native_handle,
-        };
+        if (const Record *r = find(texture)) {
+            return TextureInfo{
+                .native = info->native_handle,
+                .filter = r->opts.filter,
+            };
+        }
+        return std::nullopt;
+    }
+
+    void set_filter(TextureHandle texture, TextureFilterOverride filter) override {
+        if (Record *r = resolve(texture)) {
+            r->opts.filter = filter;
+        }
+    }
+
+    void set_global_filter(TextureFilterOverride filter) override {
+        m_global_filter = filter != TextureFilterOverride::NEAREST;
+    }
+
+    [[nodiscard]] TextureFilterOverride get_global_filter() const override {
+        return m_global_filter ? TextureFilterOverride::LINEAR : TextureFilterOverride::NEAREST;
     }
 
 private:
+    struct Record {
+        size_t generation = 0;
+        bool alive = false;
+        struct RecordOpts {
+            TextureFilterOverride filter = TextureFilterOverride::DISABLED;
+        } opts{};
+    };
+
+    Record *resolve(TextureHandle texture) {
+        if (!texture || !m_rd->has_texture(texture)) {
+            return nullptr;
+        }
+
+        const auto needed_max = texture.index() + 1;
+        if (needed_max > m_records.size()) {
+            m_records.resize(needed_max);
+        }
+
+        auto &r = m_records[texture.index()];
+        if (!r.alive || r.generation != texture.gen()) {
+            r = Record{.generation = texture.gen(), .alive = true, .opts{}};
+        }
+        return &r;
+    }
+
+    [[nodiscard]] const Record *find(TextureHandle texture) const {
+        const auto idx = texture.index();
+        if (!texture || idx >= m_records.size()) {
+            return nullptr;
+        }
+        const auto &r = m_records[idx];
+        return r.alive && r.generation == texture.gen() ? &r : nullptr;
+    }
+
+    [[nodiscard]] Record *find(TextureHandle texture) {
+        const auto *const_this = const_cast<const TextureStore *>(this);
+        return const_cast<Record *>(const_this->find(texture));
+    }
+
+    std::vector<Record> m_records;
+    bool m_global_filter = false; /* global filter */
     IRenderDevice *m_rd;
 };
 
@@ -74,8 +139,8 @@ private:
 }
 
 [[nodiscard]] ITextureStore &Renderer2D::texture() {
-    const auto *const_this = const_cast<const Renderer2D *>(this);
-    return const_cast<ITextureStore &>(const_this->texture());
+    ASSERT(m_textures);
+    return *m_textures;
 }
 
 /* ================== *
@@ -182,7 +247,6 @@ void Renderer2D::render_frame_pass(const RenderContext &ctx) {
                         .uv_max = draw.uv_max,
                         .color = draw.color,
                         .texture = draw.texture,
-                        .filter = m_filter,
                     });
                 },
                 [&](const RenderCommandDrawText &draw) {
@@ -210,7 +274,6 @@ void Renderer2D::render_frame_pass(const RenderContext &ctx) {
                             .uv_max = glyph.uv_max,
                             .color = draw.color,
                             .texture = draw.texture,
-                            .filter = m_filter,
                         });
                     }
                 },
@@ -343,7 +406,7 @@ bool Renderer2D::init_device() {
     m_matrices.view = m_rd->create_matrix();
 
     /* initialize batching */
-    m_batch.emplace(m_rd.get());
+    m_batch.emplace(m_rd.get(), m_textures.get());
     m_batch->init();
 
     /* initialize screen size */
@@ -364,6 +427,7 @@ bool Renderer2D::init_device() {
 void Renderer2D::close_device() {
     ASSERT_DEVICE_READY();
 
+    m_textures.reset();
     m_batch.reset();
 
     if (m_render_target) {
