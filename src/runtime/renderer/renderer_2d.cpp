@@ -2,10 +2,14 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <variant>
 
 #include "core/assertion.h"
+#include "core/image/image.h"
 #include "core/logger.h"
 #include "core/math/base.h"
 #include "core/math/vec2.h"
@@ -13,18 +17,13 @@
 #include "core/view_context_2d.h"
 #include "graphics/api/render_device.h"
 #include "graphics/api/render_device_factory.h"
+#include "runtime/renderer/batch_builder_2d.h"
 #include "runtime/renderer/render_handles.h"
 #include "runtime/renderer/render_queue.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 #define ASSERT_DEVICE_READY() \
     ASSERT(m_rd, "Renderer: Called renderer method without having render device initialized with 'build_device()'")
-
-Renderer2D::Renderer2D() = default;
-Renderer2D::~Renderer2D() {
-    if (m_rd) {
-        close_device();
-    }
-}
 
 bool Renderer2D::attach_device(std::unique_ptr<IRenderDeviceFactory> factory) {
     m_rd = (*factory)();
@@ -36,45 +35,125 @@ void Renderer2D::init() {
     init_device();
 }
 
-bool Renderer2D::init_device() {
-    /* create projection & view */
-    m_matrices.projection = m_rd->create_matrix();
-    m_matrices.view = m_rd->create_matrix();
+/* ==================== *
+ *   Texture controls  *
+ * ==================== */
 
-    /* initialize batching */
-    m_batch.emplace(m_rd.get());
-    m_batch->init();
+class Renderer2D::TextureStore final : public ITextureStore {
+public:
+    explicit TextureStore(IRenderDevice *rd)
+        : m_rd(rd) {}
 
-    /* initialize screen size */
-    const Vec2i initial_size = m_rd->get_screen_size();
-    on_screen_resized(initial_size);
-
-    m_render_target = m_rd->create_render_target({
-        .size = initial_size,
-    });
-    if (m_render_target) {
-        m_enabled_render_targets = true;
-        init_fullscreen_quad();
+    [[nodiscard]] TextureHandle load(ImageData &image) override {
+        /* TODO: use a stable pointer instead */
+        const auto texture = m_rd->load_texture(image);
+        if (texture) {
+            auto *f = resolve(texture);
+            f->opts.size = Vec2i{
+                static_cast<int>(image.width),
+                static_cast<int>(image.height),
+            };
+            f->opts.format = image.format;
+        }
+        return texture;
     }
 
-    return true;
+    void destroy(TextureHandle texture) override {
+        m_rd->destroy_texture(texture);
+        if (auto *r = find(texture)) {
+            r->alive = false;
+        }
+    }
+
+    [[nodiscard]] bool has(TextureHandle texture) const override {
+        return m_rd->has_texture(texture);
+    }
+
+    [[nodiscard]]
+    std::optional<TextureInfo> info(TextureHandle texture) const override {
+        const auto info = m_rd->get_texture_info(texture);
+        if (!info) {
+            return std::nullopt;
+        }
+        if (const Record *r = find(texture)) {
+            return TextureInfo{
+                .native = info->native_handle,
+                .filter = r->opts.filter,
+                .size = r->opts.size,
+            };
+        }
+        return std::nullopt;
+    }
+
+    void set_filter(TextureHandle texture, TextureFilterOverride filter) override {
+        if (Record *r = resolve(texture)) {
+            r->opts.filter = filter;
+        }
+    }
+
+    void set_global_filter(TextureFilterOverride filter) override {
+        m_global_filter = filter != TextureFilterOverride::NEAREST;
+    }
+
+    [[nodiscard]] TextureFilterOverride get_global_filter() const override {
+        return m_global_filter ? TextureFilterOverride::LINEAR : TextureFilterOverride::NEAREST;
+    }
+
+private:
+    struct Record {
+        size_t generation = 0;
+        bool alive = false;
+        struct RecordOpts {
+            Vec2i size;
+            TextureFilterOverride filter = TextureFilterOverride::DISABLED;
+            PixelFormat format = PixelFormat::INVALID;
+        } opts{};
+    };
+
+    Record *resolve(TextureHandle texture) {
+        if (!texture || !m_rd->has_texture(texture)) {
+            return nullptr;
+        }
+
+        const auto needed_max = texture.index() + 1;
+        if (needed_max > m_records.size()) {
+            m_records.resize(needed_max);
+        }
+
+        auto &r = m_records[texture.index()];
+        if (!r.alive || r.generation != texture.gen()) {
+            r = Record{.generation = texture.gen(), .alive = true, .opts{}};
+        }
+        return &r;
+    }
+
+    [[nodiscard]] const Record *find(TextureHandle texture) const {
+        const auto idx = texture.index();
+        if (!texture || idx >= m_records.size()) {
+            return nullptr;
+        }
+        const auto &r = m_records[idx];
+        return r.alive && r.generation == texture.gen() ? &r : nullptr;
+    }
+
+    [[nodiscard]] Record *find(TextureHandle texture) {
+        const auto *const_this = const_cast<const TextureStore *>(this);
+        return const_cast<Record *>(const_this->find(texture));
+    }
+
+    std::vector<Record> m_records;
+    bool m_global_filter = false; /* global filter */
+    IRenderDevice *m_rd;
+};
+
+[[nodiscard]] const ITextureStore &Renderer2D::texture() const {
+    ASSERT(m_textures);
+    return *m_textures;
 }
 
-void Renderer2D::close_device() {
-    ASSERT_DEVICE_READY();
-
-    m_batch.reset();
-
-    if (m_render_target) {
-        m_rd->destroy_render_target(m_render_target);
-        close_fullscreen_quad();
-    }
-
-    /* remove projection & view */
-    m_rd->destroy_matrix(m_matrices.projection);
-    m_rd->destroy_matrix(m_matrices.view);
-
-    m_rd.reset();
+[[nodiscard]] ITextureStore &Renderer2D::texture() {
+    ASSERT(m_textures);
+    return *m_textures;
 }
 
 /* ================== *
@@ -181,7 +260,6 @@ void Renderer2D::render_frame_pass(const RenderContext &ctx) {
                         .uv_max = draw.uv_max,
                         .color = draw.color,
                         .texture = draw.texture,
-                        .filter = m_filter,
                     });
                 },
                 [&](const RenderCommandDrawText &draw) {
@@ -209,7 +287,6 @@ void Renderer2D::render_frame_pass(const RenderContext &ctx) {
                             .uv_max = glyph.uv_max,
                             .color = draw.color,
                             .texture = draw.texture,
-                            .filter = m_filter,
                         });
                     }
                 },
@@ -315,27 +392,6 @@ void Renderer2D::draw_fullscreen_quad(TextureHandle texture) {
 }
 
 /* ================== *
- *  Texture Actions   *
- * ================== */
-
-TextureHandle Renderer2D::load_texture(ImageData &data) {
-    ASSERT_DEVICE_READY();
-    /* TODO: use a stable pointer instead */
-    return m_rd->load_texture(data);
-}
-
-void Renderer2D::destroy_texture(TextureHandle texture) {
-    ASSERT_DEVICE_READY();
-    m_rd->destroy_texture(texture);
-}
-
-uint64_t Renderer2D::get_texture_native_handle(TextureHandle texture) {
-    ASSERT_DEVICE_READY();
-    const auto info = m_rd->get_texture_info(texture);
-    return info ? info->native_handle : 0;
-}
-
-/* ================== *
  *       Other        *
  * ================== */
 
@@ -344,3 +400,60 @@ void Renderer2D::on_screen_resized(const Vec2i &screen_size) {
     ASSERT(screen_size.x > 0 && screen_size.y > 0, "Width & height must not be 0.");
     m_screen_viewport = m_rd->build_viewport(screen_size);
 }
+
+/* ================================== *
+ *     Initialization/termination     *
+ * ================================== */
+
+Renderer2D::Renderer2D() = default;
+Renderer2D::~Renderer2D() {
+    if (m_rd) {
+        close_device();
+    }
+}
+bool Renderer2D::init_device() {
+    m_textures = std::make_unique<TextureStore>(m_rd.get());
+
+    /* create projection & view */
+    m_matrices.projection = m_rd->create_matrix();
+    m_matrices.view = m_rd->create_matrix();
+
+    /* initialize batching */
+    m_batch.emplace(m_rd.get(), m_textures.get());
+    m_batch->init();
+
+    /* initialize screen size */
+    const Vec2i initial_size = m_rd->get_screen_size();
+    on_screen_resized(initial_size);
+
+    m_render_target = m_rd->create_render_target({
+        .size = initial_size,
+    });
+    if (m_render_target) {
+        m_enabled_render_targets = true;
+        init_fullscreen_quad();
+    }
+
+    return true;
+}
+
+void Renderer2D::close_device() {
+    ASSERT_DEVICE_READY();
+
+    m_textures.reset();
+    m_batch.reset();
+
+    if (m_render_target) {
+        m_rd->destroy_render_target(m_render_target);
+        close_fullscreen_quad();
+    }
+
+    /* remove projection & view */
+    m_rd->destroy_matrix(m_matrices.projection);
+    m_rd->destroy_matrix(m_matrices.view);
+
+    m_rd.reset();
+}
+
+Renderer2D::Renderer2D(Renderer2D &&rhs) noexcept = default;
+Renderer2D &Renderer2D::operator=(Renderer2D &&rhs) noexcept = default;

@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "runtime/fonts/font_resource.h"
-#include "runtime/renderer/render_handles.h"
+#include "runtime/texture_asset.h"
 
 namespace FontLoader {
 struct LoadDesc;
@@ -14,7 +14,7 @@ struct LoadDesc;
 struct Ttf_FontLoader {
 public:
     struct LoadTextureCallback {
-        using LoadTextureFn = TextureHandle (*)(std::vector<uint8_t> bitmap, int width, int height, void *userdata);
+        using LoadTextureFn = TextureAsset (*)(std::vector<uint8_t> bitmap, int width, int height, void *userdata);
         LoadTextureFn callback = nullptr;
         void *userdata = nullptr;
     };

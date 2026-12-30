@@ -2,13 +2,13 @@
 
 #include <memory>
 
-#include "core/image/image.h"
 #include "core/math/vec2i.h"
 #include "core/view_context_2d.h"
 #include "core/viewport.h"
 
 #include "graphics/api/render_device.h"
 #include "runtime/app/context/frame_context.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 #include "batch_builder_2d.h"
 #include "render_handles.h"
@@ -23,8 +23,8 @@ public:
 
     Renderer2D(const Renderer2D &rhs) = delete;
     Renderer2D &operator=(const Renderer2D &rhs) = delete;
-    Renderer2D(Renderer2D &&rhs) noexcept = default;
-    Renderer2D &operator=(Renderer2D &&rhs) noexcept = default;
+    Renderer2D(Renderer2D &&rhs) noexcept;
+    Renderer2D &operator=(Renderer2D &&rhs) noexcept;
 
 public:
     bool attach_device(std::unique_ptr<IRenderDeviceFactory> factory);
@@ -44,13 +44,8 @@ public:
     /* ================== *
      *  Texture Actions   *
      * ================== */
-
-    TextureHandle load_texture(ImageData &data);
-    void destroy_texture(TextureHandle texture);
-    uint64_t get_texture_native_handle(TextureHandle texture);
-    void set_filtering(bool filter) {
-        m_filter = filter;
-    }
+    [[nodiscard]] const ITextureStore &texture() const;
+    [[nodiscard]] ITextureStore &texture();
 
     [[nodiscard]]
     const Viewport &get_viewport() const { return m_screen_viewport; };
@@ -84,10 +79,12 @@ private:
 
     bool m_enabled_render_targets{};
     RenderTargetHandle m_render_target{};
-    Vec2i m_render_target_size{};
-    bool m_filter = false;
+    Vec2i m_render_target_size;
 
     std::optional<BatchBuilder2D> m_batch;
     std::unique_ptr<IRenderDevice> m_rd;
     Viewport m_screen_viewport;
+
+    class TextureStore;
+    std::unique_ptr<TextureStore> m_textures;
 };

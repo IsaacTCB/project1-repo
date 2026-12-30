@@ -43,7 +43,10 @@ class MenuScene final : public IScene {
 public:
     explicit MenuScene(IApplication::Servers &servers)
         : IScene(servers) {
+        /* load font and disable texture filtering */
         m_font = m_servers.asset.get_font("assets/public_pixel.fnt", 0);
+        m_font->atlas().set_filter(TextureFilterOverride::NEAREST);
+
         m_camera = {
             .position = Vec2{},
             .offset = Vec2{},

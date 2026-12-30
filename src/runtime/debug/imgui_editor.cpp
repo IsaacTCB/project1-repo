@@ -194,7 +194,9 @@ void ImGuiEditor::draw_details(const Context &ctx) {
         int filtering_mode = static_cast<int>(ctx.app_config.display.filter_textures);
         if (ImGui::Combo("Texture Filtering", &filtering_mode, filtering_items, IM_ARRAYSIZE(filtering_items))) {
             ctx.app_config.display.filter_textures = filtering_lookup[filtering_mode];
-            ctx.renderer->set_filtering(ctx.app_config.display.filter_textures);
+            ctx.renderer->texture().set_global_filter(
+                ctx.app_config.display.filter_textures ? TextureFilterOverride::LINEAR
+                                                       : TextureFilterOverride::NEAREST);
         }
 
         /* PresentationMode */

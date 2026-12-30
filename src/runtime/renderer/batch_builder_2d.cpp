@@ -7,6 +7,9 @@
 #include "core/assertion.h"
 #include "core/math/base.h"
 #include "graphics/api/render_device.h"
+#include "graphics/api/render_device_handles.h"
+#include "runtime/renderer/render_handles.h"
+#include "runtime/renderer/stores/texture_store.h"
 
 constexpr size_t QUAD_VERTEX_COUNT = 4;
 constexpr size_t QUAD_INDEX_COUNT = 6;
@@ -104,7 +107,6 @@ void BatchBuilder2D::draw_rect(const DrawRectDesc &desc) {
 
     set_batch_key({
         .texture = desc.texture,
-        .sampler = desc.filter ? m_state.samplers.linear : m_state.samplers.nearest,
     });
 
     const auto index_base =
@@ -151,6 +153,16 @@ void BatchBuilder2D::draw_rect(const DrawRectDesc &desc) {
     push_quad_indices(index_base);
 }
 
+SamplerHandle BatchBuilder2D::effective_sampler(TextureHandle texture) {
+    TextureFilterOverride filter = m_textures->get_filter(texture);
+    if (filter == TextureFilterOverride::DISABLED) {
+        filter = m_textures->get_global_filter();
+    }
+    return (filter != TextureFilterOverride::NEAREST)
+             ? m_state.samplers.linear
+             : m_state.samplers.nearest;
+}
+
 void BatchBuilder2D::flush() {
     /* fail-safe: nothing was drawn, don't flush. */
     if (m_vertices.empty()) {
@@ -175,7 +187,7 @@ void BatchBuilder2D::flush() {
     });
 
     /* use texture */
-    m_rd->set_texture(0, m_current_key->texture, m_current_key->sampler);
+    m_rd->set_texture(0, m_current_key->texture, effective_sampler(m_current_key->texture));
 
     m_rd->draw_elements(m_indices.size());
 

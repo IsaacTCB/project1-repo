@@ -27,6 +27,7 @@ struct TransparentStringEqual {
     }
 };
 
+/* WARN: asset system is main thread only. */
 template <
     typename TAsset,
     typename TKey = std::string,

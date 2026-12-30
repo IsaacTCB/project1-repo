@@ -28,7 +28,7 @@ public:
         : IScene(servers) {
         m_texture = m_servers.asset.get_texture("assets/test.png");
         if (m_texture) {
-            LOG_TRACE("loaded texture size is {}x{}", m_texture.width(), m_texture.height());
+            LOG_TRACE("loaded texture size is {}x{}", m_texture->width(), m_texture->height());
         } else {
             LOG_WARN("failed to load sandbox texture");
         }
@@ -153,7 +153,7 @@ public:
             scale_factor *= scale_factor * scale_factor;
 
             ctx.queue.draw_texture_ex(
-                m_texture.handle(),
+                m_texture->handle(),
                 Color::WHITE,
                 draw_pos,
                 Vec2i(scale * scale_factor),

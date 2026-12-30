@@ -4,7 +4,8 @@
 #include <unordered_map>
 
 #include "core/math/vec2.h"
-#include "runtime/renderer/render_handles.h"
+
+#include "../texture_asset.h"
 
 class FontResource {
 public:
@@ -22,13 +23,18 @@ public:
         float advance;
     };
 
-    TextureHandle atlas() const noexcept {
+    const TextureAsset &atlas() const noexcept {
+        return this->m_atlas;
+    }
+
+    TextureAsset &atlas() {
         return this->m_atlas;
     }
 
     [[nodiscard]] bool valid() const noexcept {
-        return this->m_atlas.valid();
+        return atlas().valid();
     }
+
     [[nodiscard]] explicit operator bool() const noexcept {
         return valid();
     }
@@ -68,7 +74,7 @@ public:
         return it->second;
     }
 
-    void set_atlas(TextureHandle texture) {
+    void set_atlas(TextureAsset texture) {
         m_atlas = texture;
     }
 
@@ -78,5 +84,5 @@ private:
 
     /* NOTE: texture atlas does not automatically free its
      * contents. Ideally we'd use a TextureRef instead... */
-    TextureHandle m_atlas;
+    TextureAsset m_atlas;
 };

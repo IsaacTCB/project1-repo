@@ -101,10 +101,14 @@ void AssetRef<TAsset>::release() {
 }
 
 template <typename TAsset>
-const TAsset &AssetRef<TAsset>::get() const {
-    static TAsset s_null{};
-    if (!m_ctrl_block) {
-        return s_null;
-    }
-    return m_ctrl_block->handle;
+const TAsset *AssetRef<TAsset>::get() const {
+    return m_ctrl_block
+             ? &m_ctrl_block->handle
+             : nullptr;
+}
+
+template <typename TAsset>
+TAsset *AssetRef<TAsset>::get() {
+    const auto *const_this = const_cast<const AssetRef<TAsset> *>(this);
+    return const_cast<TAsset *>(const_this->get());
 }
