@@ -79,6 +79,7 @@ public:
             return TextureInfo{
                 .native = info->native_handle,
                 .filter = r->opts.filter,
+                .format = r->opts.format,
                 .size = r->opts.size,
             };
         }
