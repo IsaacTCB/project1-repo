@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "core/assertion.h"
+#include "core/image/image.h"
 #include "core/logger.h"
 #include "core/math/base.h"
 #include "core/math/vec2.h"
@@ -47,10 +48,12 @@ public:
         /* TODO: use a stable pointer instead */
         const auto texture = m_rd->load_texture(image);
         if (texture) {
-            resolve(texture)->opts.size = Vec2i{
+            auto *f = resolve(texture);
+            f->opts.size = Vec2i{
                 static_cast<int>(image.width),
                 static_cast<int>(image.height),
             };
+            f->opts.format = image.format;
         }
         return texture;
     }
@@ -101,8 +104,9 @@ private:
         size_t generation = 0;
         bool alive = false;
         struct RecordOpts {
-            TextureFilterOverride filter = TextureFilterOverride::DISABLED;
             Vec2i size;
+            TextureFilterOverride filter = TextureFilterOverride::DISABLED;
+            PixelFormat format = PixelFormat::INVALID;
         } opts{};
     };
 

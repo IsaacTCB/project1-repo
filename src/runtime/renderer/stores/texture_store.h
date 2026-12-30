@@ -17,6 +17,7 @@ struct TextureInfo {
     /* TODO: add width, height, format, filtering, etc... */
     uint64_t native;
     TextureFilterOverride filter;
+    PixelFormat format;
     Vec2i size;
 };
 
@@ -32,6 +33,11 @@ public:
     [[nodiscard]] virtual std::optional<TextureInfo> info(TextureHandle texture) const = 0;
 
     /* specific controls */
+    [[nodiscard]] PixelFormat get_format(TextureHandle texture) const {
+        const auto info = this->info(texture);
+        return info ? info->format : PixelFormat::INVALID;
+    }
+
     [[nodiscard]] Vec2i get_size(TextureHandle texture) const {
         const auto info = this->info(texture);
         return info ? info->size : Vec2i{};

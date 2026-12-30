@@ -160,7 +160,7 @@ static TextureAsset upload_image(ImageData &image, ITextureStore &tex_store) {
     if (!handle) {
         return {};
     }
-    return TextureAsset::create(handle, image.format, tex_store);
+    return TextureAsset::create(handle, tex_store);
 }
 
 TextureRef AssetService::create_texture(ImageData &image) {
