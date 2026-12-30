@@ -45,7 +45,14 @@ public:
 
     [[nodiscard]] TextureHandle load(ImageData &image) override {
         /* TODO: use a stable pointer instead */
-        return m_rd->load_texture(image);
+        const auto texture = m_rd->load_texture(image);
+        if (texture) {
+            resolve(texture)->opts.size = Vec2i{
+                static_cast<int>(image.width),
+                static_cast<int>(image.height),
+            };
+        }
+        return texture;
     }
 
     void destroy(TextureHandle texture) override {
@@ -69,6 +76,7 @@ public:
             return TextureInfo{
                 .native = info->native_handle,
                 .filter = r->opts.filter,
+                .size = r->opts.size,
             };
         }
         return std::nullopt;
@@ -94,6 +102,7 @@ private:
         bool alive = false;
         struct RecordOpts {
             TextureFilterOverride filter = TextureFilterOverride::DISABLED;
+            Vec2i size;
         } opts{};
     };
 

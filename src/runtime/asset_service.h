@@ -5,49 +5,30 @@
 #include <string_view>
 
 #include "core/image/image.h"
-#include "core/math/vec2i.h"
 #include "runtime/fonts/font_resource.h"
-#include "runtime/renderer/render_handles.h"
 #include "runtime/renderer/stores/texture_store.h"
 
 #include "asset_ref.h"
+#include "texture_asset.h"
 
-/* TODO: move asset definitions outta here */
-struct TextureAsset {
-    TextureHandle handle;
-    PixelFormat format;
-    Vec2i size;
-    uint64_t native_handle; /* opaque backend handle */
-
-    operator TextureHandle() const { return handle; }
-    operator bool() const { return handle.valid(); }
-};
-
+/* TODO: move these ref declarations outta here */
 class TextureRef : public AssetRefMixin<TextureRef, TextureAsset> {
 public:
     using AssetRefMixin::AssetRefMixin;
 
-    /* texture metadata */
-    [[nodiscard]] TextureHandle handle() const { return this->get().handle; }
-    [[nodiscard]] PixelFormat format() const { return this->get().format; }
-    [[nodiscard]] Vec2i size() const { return this->get().size; };
-    [[nodiscard]] int width() const { return this->get().size.x; };
-    [[nodiscard]] int height() const { return this->get().size.y; };
-    [[nodiscard]] uint64_t native() const { return this->get().native_handle; }
-
     /* misc */
     [[nodiscard]] bool valid() const { return static_cast<bool>(this->get()); }
-    [[nodiscard]] operator bool() const { return this->valid(); }
+    [[nodiscard]] explicit operator bool() const { return this->valid(); }
 };
 
 class FontRef : public AssetRefMixin<FontRef, FontResource> {
 public:
     using AssetRefMixin::AssetRefMixin;
-    [[nodiscard]] const FontResource &resource() const { return this->get(); }
+    [[nodiscard]] const FontResource &resource() const { return *this->get(); }
 
     /* misc */
     [[nodiscard]] bool valid() const { return static_cast<bool>(this->get()); }
-    [[nodiscard]] operator bool() const { return this->valid(); }
+    [[nodiscard]] explicit operator bool() const { return this->valid(); }
 };
 
 class ImageData;

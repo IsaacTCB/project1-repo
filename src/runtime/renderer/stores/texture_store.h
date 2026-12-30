@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/image/image.h"
+#include "core/math/vec2i.h"
 #include "runtime/renderer/render_handles.h"
 
 #include <cstdint>
@@ -16,9 +17,10 @@ struct TextureInfo {
     /* TODO: add width, height, format, filtering, etc... */
     uint64_t native;
     TextureFilterOverride filter;
-    // Vec2i size;
+    Vec2i size;
 };
 
+/* WARN: this whole class is main thread only. */
 class ITextureStore {
 public:
     virtual ~ITextureStore() = default;
@@ -30,6 +32,11 @@ public:
     [[nodiscard]] virtual std::optional<TextureInfo> info(TextureHandle texture) const = 0;
 
     /* specific controls */
+    [[nodiscard]] Vec2i get_size(TextureHandle texture) const {
+        const auto info = this->info(texture);
+        return info ? info->size : Vec2i{};
+    }
+
     [[nodiscard]] uint64_t get_native(TextureHandle texture) const {
         const auto info = this->info(texture);
         return info ? info->native : 0u;
@@ -71,9 +78,4 @@ public:
      * @return One of ::TextureFilterOverride.
      */
     [[nodiscard]] virtual TextureFilterOverride get_global_filter() const = 0;
-
-    // [[nodiscard]] Vec2i get_size(TextureHandle texture) const {
-    //     const auto info = this->info(texture);
-    //     return info ? info->size : Vec2i{};
-    // }
 };

@@ -6,14 +6,14 @@
 
 #include "core/image/image.h"
 #include "runtime/fonts/font_resource.h"
-#include "runtime/renderer/render_handles.h"
+#include "runtime/texture_asset.h"
 
 struct BmFont;
 
 struct Bmf_FontLoader {
 public:
     struct LoadTextureCallback {
-        using LoadTextureFn = TextureHandle (*)(ImageData &image, void *userdata);
+        using LoadTextureFn = TextureAsset (*)(ImageData &image, void *userdata);
         LoadTextureFn callback = nullptr;
         void *userdata = nullptr;
     };

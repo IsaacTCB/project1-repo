@@ -48,6 +48,8 @@ struct FontCacheKeyHash {
 };
 
 } // namespace
+//
+static TextureAsset upload_image(ImageData &image, ITextureStore &tex_store);
 
 struct AssetService::Impl {
     AssetCache<TextureAsset> textures;
@@ -63,10 +65,10 @@ AssetService::AssetService(const Provider &provider)
 
     m_impl->font_atlas_uploader = {
         .callback = [](ImageData &image, void *userdata) {
-            auto *asset = static_cast<AssetService *>(userdata);
-            return asset->m_provider.texture->load(image);
+            auto *tex_store = static_cast<ITextureStore *>(userdata);
+            return upload_image(image, *tex_store);
         },
-        .userdata = this,
+        .userdata = m_provider.texture,
     };
 
     /* config texture callbacks */
@@ -158,12 +160,7 @@ static TextureAsset upload_image(ImageData &image, ITextureStore &tex_store) {
     if (!handle) {
         return {};
     }
-    return {
-        .handle = handle,
-        .format = image.format,
-        .size = {static_cast<int>(image.width), static_cast<int>(image.height)},
-        .native_handle = tex_store.get_native(handle),
-    };
+    return TextureAsset::create(handle, image.format, tex_store);
 }
 
 TextureRef AssetService::create_texture(ImageData &image) {
@@ -197,10 +194,10 @@ TextureAsset AssetService::load_texture(std::string_view path) const {
 }
 
 void AssetService::unload_texture(const TextureAsset &texture) const {
-    LOG_TRACE("unloading texture {}", texture.handle);
+    LOG_TRACE("unloading texture {}", texture.handle());
     ASSERT(m_provider.texture);
-    ASSERT(texture.handle, "Attempted to destroy an invalid handle");
-    m_provider.texture->destroy(texture.handle);
+    ASSERT(texture.handle(), "Attempted to destroy an invalid handle");
+    m_provider.texture->destroy(texture.handle());
 }
 
 namespace {

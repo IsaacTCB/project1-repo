@@ -63,7 +63,14 @@ public:
     void reset();
     void acquire();
     void release();
-    [[nodiscard]] const TAsset &get() const;
+    [[nodiscard]] const TAsset *get() const;
+    [[nodiscard]] TAsset *get();
+
+    /* dereference operator overloaders */
+    [[nodiscard]] const TAsset &operator*() const { return *this->get(); }
+    [[nodiscard]] TAsset &operator*() { return *this->get(); }
+    [[nodiscard]] const TAsset *operator->() const { return this->get(); }
+    [[nodiscard]] TAsset *operator->() { return this->get(); }
 
 private:
     IAssetControlBlock<TAsset> *m_ctrl_block;
