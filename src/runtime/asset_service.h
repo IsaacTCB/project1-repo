@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <string_view>
 
@@ -24,7 +23,7 @@ public:
 class FontRef : public AssetRefMixin<FontRef, FontResource> {
 public:
     using AssetRefMixin::AssetRefMixin;
-    [[nodiscard]] const FontResource &resource() const { return *this->get(); }
+    [[nodiscard]] const FontResource &resource() const { return this->get(); }
 
     /* misc */
     [[nodiscard]] bool valid() const { return static_cast<bool>(this->get()); }
